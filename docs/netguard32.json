@@ -87,6 +87,7 @@
   "dispositivos": [
     {
       "id": "D001",
+      "ipv4": "192.0.2.1",
       "fonte": "mDNS/DNS-SD",
       "categorias_anunciadas": [
         "impressao",
@@ -102,6 +103,7 @@
     },
     {
       "id": "D002",
+      "ipv4": "192.0.2.2",
       "fonte": "mDNS/DNS-SD",
       "categorias_anunciadas": [],
       "mensagens_validas": 1,
@@ -113,6 +115,60 @@
       "intervalo_medio_ms": null
     }
   ],
+  "varredura": {
+    "estado": "concluida",
+    "metodo": "ICMP Echo, ARP e TCP connect",
+    "subrede": {
+      "estacao_ipv4": "192.0.2.200",
+      "mascara_ipv4": "255.255.255.0",
+      "gateway_ipv4": "192.0.2.254",
+      "inicio_ipv4": "192.0.2.1",
+      "fim_ipv4": "192.0.2.254",
+      "ips_candidatos": 253,
+      "truncada": false
+    },
+    "portas_monitoradas": [
+      21, 22, 23, 53, 80, 139, 443, 445, 515, 554,
+      631, 1883, 3306, 3389, 5000, 8000, 8008, 8080, 8443, 9100
+    ],
+    "duracao_ms": 5420,
+    "ips_varridos": 253,
+    "conexoes_tcp_testadas": 80,
+    "hosts_ativos": 4,
+    "hosts_sem_registro": 0,
+    "limite_hosts_excedido": false,
+    "total_portas_abertas": 6,
+    "hosts": [
+      {
+        "ipv4": "192.0.2.1",
+        "descoberta": ["icmp", "arp", "tcp", "mdns"],
+        "rtt_ms": 2,
+        "portas_abertas": [80, 631, 9100],
+        "servicos": ["http", "ipp", "jetdirect"]
+      },
+      {
+        "ipv4": "192.0.2.2",
+        "descoberta": ["arp", "mdns"],
+        "rtt_ms": null,
+        "portas_abertas": [],
+        "servicos": []
+      },
+      {
+        "ipv4": "192.0.2.10",
+        "descoberta": ["arp", "tcp"],
+        "rtt_ms": null,
+        "portas_abertas": [22],
+        "servicos": ["ssh"]
+      },
+      {
+        "ipv4": "192.0.2.254",
+        "descoberta": ["icmp", "arp", "tcp"],
+        "rtt_ms": 3,
+        "portas_abertas": [53, 80],
+        "servicos": ["dns", "http"]
+      }
+    ]
+  },
   "avisos": [],
-  "cobertura": "A lista inclui somente origens de anúncios mDNS/DNS-SD. O teste do gateway mede respostas ICMP da conexão local. Total de clientes desconhecido. Uma origem pode representar vários equipamentos. Categorias e tempos descrevem anúncios, sem indicar presença atual."
+  "cobertura": "Dispositivos lista origens passivas mDNS/DNS-SD. O diagnóstico mede sinal e respostas ICMP do gateway. Varredura sonda IPs da sub-rede local por ICMP Echo e ARP e testa portas TCP configuradas nos hosts ativos. Equipamentos com firewall silencioso ou isolamento entre clientes podem omitir respostas."
 }

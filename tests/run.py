@@ -1,6 +1,7 @@
-"""Só código local. DNS, sinal, respostas do gateway e SMTP são sintéticos."""
+"""Só código local. DNS, sinal, respostas do gateway, varredura IP/TCP e SMTP são sintéticos."""
 from email import policy
 from email.parser import BytesParser
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -15,10 +16,15 @@ def read(name):
     return json.loads(Path(name).read_text(encoding="utf-8"))
 
 
+def ipv4_int(text):
+    return int(ipaddress.IPv4Address(text))
+
+
 def verify(folder):
     aab = read(folder / "aab.json")
     assert aab == read(root / "docs/netguard32.json")
     rows = aab["dispositivos"]
+    assert [r["ipv4"] for r in rows] == ["192.0.2.1", "192.0.2.2"]
     assert [r["mensagens_validas"] for r in rows] == [2, 1]
     assert rows[0]["categorias_anunciadas"] == ["impressao", "midia"]
     assert rows[1]["categorias_anunciadas"] == []
@@ -26,11 +32,20 @@ def verify(folder):
     assert [r["intervalo_observado_ms"] for r in rows] == [40000, 0]
     assert [r["intervalo_medio_ms"] for r in rows] == [40000, None]
     assert [r["tempo_desde_ultima_ms"] for r in rows] == [18000, 17500]
-    print("OK  A, A, B · 3 mensagens · D001 × 2 e D002 × 1 · tempos, funções e bytes")
+    scan = aab["varredura"]
+    assert scan["estado"] == "concluida" and scan["ips_varridos"] == 253
+    assert scan["hosts_ativos"] == 4 and scan["total_portas_abertas"] == 6
+    assert [h["ipv4"] for h in scan["hosts"]] == [
+        "192.0.2.1", "192.0.2.2", "192.0.2.10", "192.0.2.254"
+    ]
+    assert scan["hosts"][0]["portas_abertas"] == [80, 631, 9100]
+    assert scan["hosts"][0]["servicos"] == ["http", "ipp", "jetdirect"]
+    assert scan["hosts"][2]["descoberta"] == ["arp", "tcp"]
+    print("OK  A, A, B + varredura /24 · 4 hosts ordenados · 6 portas TCP abertas e serviços")
 
     for path in folder.glob("*.json"):
         doc = read(path)
-        obs, items = doc["observacao"], doc["dispositivos"]
+        obs, items, v = doc["observacao"], doc["dispositivos"], doc["varredura"]
         assert set(doc["wifi"]) == {"protecao", "canal", "rssi_dbm", "modo_fisico", "tempo_ate_ipv4_ms"}
         gateway = doc["diagnostico"]["gateway"]
         results = gateway["resultados"]
@@ -46,8 +61,33 @@ def verify(folder):
             assert obs["mensagens_validas"] == (
                 sum(row["mensagens_validas"] for row in items) + obs["mensagens_sem_registro"])
         assert [item["id"] for item in items] == [f"D{i+1:03}" for i in range(len(items))]
+        for item in items:
+            ipaddress.IPv4Address(item["ipv4"])
         times = [item["primeira_observacao_ms"] for item in items]
         assert sorted(times) == times
+
+        monitored = v["portas_monitoradas"]
+        assert monitored == sorted(set(monitored))
+        if v["estado"] in ("concluida", "parcial"):
+            assert len(v["hosts"]) == v["hosts_ativos"]
+            assert sum(len(h["portas_abertas"]) for h in v["hosts"]) == v["total_portas_abertas"]
+            host_ips = [ipv4_int(h["ipv4"]) for h in v["hosts"]]
+            assert host_ips == sorted(host_ips) and len(set(host_ips)) == len(host_ips)
+            for h in v["hosts"]:
+                assert h["portas_abertas"] == sorted(set(h["portas_abertas"]))
+                assert set(h["portas_abertas"]).issubset(monitored)
+                assert len(h["portas_abertas"]) == len(h["servicos"])
+                assert h["descoberta"]
+        else:
+            assert v["hosts"] == [] and v["hosts_ativos"] is None and v["total_portas_abertas"] is None
+
+    assert read(folder / "scan_disabled.json")["varredura"]["estado"] == "desativada"
+    assert read(folder / "scan_invalid.json")["varredura"]["estado"] == "subrede_invalida"
+    part_scan = read(folder / "scan_interrupted.json")
+    assert part_scan["varredura"]["estado"] == "parcial"
+    assert part_scan["varredura"]["subrede"]["truncada"] is True
+    assert len(part_scan["avisos"]) == 2
+    print("OK  Sub-redes /24, /30 e /16 · estados desativado, inválido e parcial · invariantes de portas")
 
     quiet = read(folder / "quiet.json")
     assert quiet["dispositivos"] == [] and quiet["observacao"]["mensagens_validas"] == 0
@@ -82,7 +122,7 @@ def verify(folder):
 
     empty = read(folder / "empty.json")
     assert read(folder / "after_timeout.json") == empty
-    print("OK  Ciclo com anúncios expirado · nova janela silenciosa sem herdar registros")
+    print("OK  Ciclo expirado · nova janela silenciosa sem herdar registros mDNS nem hosts")
     assert empty["dispositivos"] == [] and empty["observacao"]["janela_concluida"]
     assert empty["observacao"]["mensagens_validas"] == 0 and empty["duracao_s"] == 60
     missing = read(folder / "missing.json")
@@ -114,13 +154,16 @@ def verify(folder):
         assert hidden not in raw.decode("utf-8").lower()
     report = json.loads(raw)
     assert report["diagnostico"] == quiet["diagnostico"]
-    assert len(raw) < 32768
+    assert len(raw) < 65536
     obs = report["observacao"]
     assert len(report["dispositivos"]) == 64 and obs["limite_excedido"] and report["avisos"]
     assert obs["mensagens_sem_registro"] == 3 and obs["mensagens_validas"] == 69
     assert report["dispositivos"][0]["intervalo_medio_ms"] == 201
     assert all(item["categorias_anunciadas"] == ["impressao", "midia"] for item in report["dispositivos"])
-    print(f"OK  Anexo MIME · {len(raw)} bytes UTF-8 · 64 registros · 66 + 3 = 69 mensagens")
+    fscan = report["varredura"]
+    assert fscan["hosts_ativos"] == 64 and fscan["hosts_sem_registro"] == 2
+    assert fscan["limite_hosts_excedido"] is True and fscan["total_portas_abertas"] == 1280
+    print(f"OK  Anexo MIME · {len(raw)} bytes UTF-8 · 64 origens mDNS + 64 hosts × 20 portas TCP")
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -131,5 +174,5 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-pedantic", *shlex.split(os.getenv("CXXFLAGS", "")), "-Iinclude",
                     "tests/test.cpp", *sources, "-o", str(binary)], cwd=root, check=True)
     subprocess.run([str(binary)], cwd=folder, check=True)
-    print("OK  Filtros mDNS · botão, expiração e display · respostas e interrupção SMTP simuladas")
+    print("OK  Filtros mDNS · busca binária IP/portas · botão e display · SMTP simulado")
     verify(folder)

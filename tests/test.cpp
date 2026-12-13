@@ -1,6 +1,7 @@
 #include "mail.hpp"
 #include "platform.hpp"
 #include <cassert>
+#include <cstring>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -8,22 +9,22 @@
 using namespace ng;
 using Bytes = std::vector<uint8_t>;
 constexpr Wifi wifi{"WPA2", 6, -57, "802.11n HT20", 2150};
-constexpr uint32_t base = 0xc0000200; // TEST-NET-1
+constexpr uint32_t base = 0xc0000200; // TEST-NET-1 (192.0.2.0/24)
 constexpr Mail example{"smtp.example.invalid", 1, "demo", "simulado", "placa@example.invalid",
                        "aluno@example.invalid", "-----BEGIN CERTIFICATE-----", "tempo.example.invalid"};
 
 struct Packet {
     Bytes b = {0,0,0x84,0, 0,0, 0,0, 0,0, 0,0};
     void label(std::string text) {
-        b.push_back(text.size());
+        b.push_back(uint8_t(text.size()));
         b.insert(b.end(), text.begin(), text.end());
     }
     void ptr(std::string kind, uint8_t ttl = 60) {
         ++b[7];
-        uint8_t offset = b.size();
+        uint8_t offset = uint8_t(b.size());
         label(kind); label("_tcp"); label("local");
         b.insert(b.end(), {0, 0,12, 0,1, 0,0,0,ttl, 0,8});
-        label("svcX9"); // Identificador fictício detectável no teste de privacidade.
+        label("svcX9"); // Identificador fictício detectável no teste de privacidade de nomes.
         b.insert(b.end(), {0xc0, offset});
     }
     Datagram from(unsigned i) const {
@@ -35,7 +36,7 @@ struct Fake : Channel {
     std::string input = "220 pronto\r\n250-teste\r\n250 AUTH LOGIN PLAIN\r\n"
                         "235 ok\r\n250 ok\r\n250 ok\r\n354 dados\r\n";
     std::string out;
-    size_t pos = 0, limit = 100000;
+    size_t pos = 0, limit = 150000;
     bool live = true;
     int readByte() override { return pos == input.size() ? -1 : input[pos++]; }
     bool healthy() override { return live; }
@@ -45,17 +46,20 @@ struct Fake : Channel {
         return true;
     }
 };
+
 struct Screen : Panel {
     std::string text;
+    std::string lines[4];
     bool begin() override { return true; }
     bool draw(const char *a, const char *b, const char *c, const char *d) override {
-        text = std::string(a) + b + c + d;
+        lines[0] = a; lines[1] = b; lines[2] = c; lines[3] = d;
+        text = lines[0] + "\n" + lines[1] + "\n" + lines[2] + "\n" + lines[3];
         return true;
     }
     bool healthy() override { return true; }
     const char *cancelHint() override { return "Toque"; }
     Key key() override { return Key::released; }
-    bool has(const char *s) { return text.find(s) != std::string::npos; }
+    bool has(const char *s) const { return text.find(s) != std::string::npos; }
 };
 
 void save(const char *name, const Report &r) {
@@ -239,6 +243,116 @@ void sampleLink(Observation &obs) {
         obs.recordEcho(i, i == 8 || i == 9 ? -1 : rtt[i % 5] + 1);
 }
 
+void sampleScan(Observation &obs) {
+    assert(obs.beginScan(base + 200, 0xffffff00u, base + 254, defaults::scan));
+    obs.countIpProbe(253);
+    // Inserções fora de ordem para exercitar busca binária e inserção ordenada.
+    assert(obs.recordHost(base + 254, viaIcmp | viaArp, 5));
+    assert(obs.recordHost(base + 254, viaIcmp, 3)); // mantém menor RTT (3 ms)
+    assert(obs.recordHost(base + 10, viaArp));
+    assert(obs.recordHost(base + 1, viaIcmp | viaArp, 2));
+    assert(obs.recordHost(base + 2, viaArp));
+    assert(!obs.recordHost(base + 200, viaIcmp, 0)); // ignora próprio IP
+    assert(!obs.recordHost(base + 0, viaArp));       // ignora endereço de rede
+    assert(!obs.recordHost(base + 255, viaArp));     // ignora broadcast
+    assert(!obs.recordHost(0x0a000001u, viaArp));    // ignora outra sub-rede
+
+    // Portas fora de ordem e duplicadas: devem ficar ordenadas e únicas.
+    assert(obs.recordOpenPort(base + 1, 9100));
+    assert(obs.recordOpenPort(base + 1, 80));
+    assert(obs.recordOpenPort(base + 1, 631));
+    assert(obs.recordOpenPort(base + 1, 80)); // duplicata ignorada na soma
+    assert(!obs.recordOpenPort(base + 1, 12345)); // porta não configurada rejeitada
+    assert(obs.recordOpenPort(base + 10, 22));
+    assert(obs.recordOpenPort(base + 254, 80));
+    assert(obs.recordOpenPort(base + 254, 53));
+    obs.countTcpProbe(80);
+    obs.finishScan(ScanState::complete, 5420);
+    assert(!obs.recordOpenPort(base + 2, 80)); // congelado após finishScan
+}
+
+void checksScan() {
+    char ipText[16];
+    formatIpv4(0xc0a801fe, ipText);
+    assert(std::strcmp(ipText, "192.168.1.254") == 0);
+
+    // Sub-rede /24 padrão
+    const auto s24 = planSubnet(0xc0a80164u, 0xffffff00u, 0xc0a80101u, 254);
+    assert(s24.valid && !s24.truncated && !s24.gatewayOutside && s24.targetCount == 253);
+    assert(s24.targetAt(0) == 0xc0a80101u);
+    assert(s24.targetAt(98) == 0xc0a80163u);
+    assert(s24.targetAt(99) == 0xc0a80165u);
+    assert(s24.targetAt(252) == 0xc0a801feu);
+    assert(s24.targetAt(253) == 0);
+
+    // Sub-rede /30 pequena (apenas 1 vizinho utilizável)
+    const auto s30 = planSubnet(0xc0a80102u, 0xfffffffcu, 0xc0a80101u, 254);
+    assert(s30.valid && !s30.truncated && s30.targetCount == 1 && s30.targetAt(0) == 0xc0a80101u);
+
+    // Sub-rede /16 ampla truncada para /24 local + gateway fora da janela
+    const auto s16 = planSubnet(0x0a140532u, 0xffff0000u, 0x0a140001u, 254);
+    assert(s16.valid && s16.truncated && s16.gatewayOutside && s16.targetCount == 254);
+    assert(s16.targetAt(0) == 0x0a140001u);
+    assert(s16.targetAt(1) == 0x0a140501u);
+    assert(s16.targetAt(253) == 0x0a1405feu);
+
+    // Limite customizado pequeno com gateway fora da janela
+    const auto s10 = planSubnet(0xc0a80164u, 0xffffff00u, 0xc0a80101u, 10);
+    assert(s10.valid && s10.truncated && s10.gatewayOutside && s10.targetCount == 10);
+    assert(s10.targetAt(0) == 0xc0a80101u);
+    for (uint32_t i = 0; i < s10.targetCount; ++i) assert(s10.targetAt(i) != 0xc0a80164u);
+
+    const auto s1 = planSubnet(0xc0a80164u, 0xffffff00u, 0xc0a80101u, 1);
+    assert(s1.valid && s1.targetCount == 1 && s1.targetAt(0) == 0xc0a80101u);
+
+    // Entradas inválidas
+    assert(!planSubnet(0x7f000001u, 0xffffff00u, 0, 254).valid); // loopback
+    assert(!planSubnet(0xe0000001u, 0xffffff00u, 0, 254).valid); // multicast
+    assert(!planSubnet(0xc0a80100u, 0xffffff00u, 0, 254).valid); // endereço de rede
+    assert(!planSubnet(0xc0a801ffu, 0xffffff00u, 0, 254).valid); // broadcast
+    assert(!planSubnet(0xc0a80101u, 0xfffffd00u, 0, 254).valid); // máscara não contígua
+    assert(!planSubnet(0xc0a80101u, 0xfffffffeu, 0, 254).valid); // /31 sem faixa de broadcast
+    assert(!planSubnet(0xc0a80101u, 0xffffff00u, 0, 0).valid);   // maxHosts zero
+
+    // Normalização de portas e busca binária de serviços
+    const uint16_t rawPorts[] = {8080, 0, 80, 443, 80, 22, 9100, 443};
+    uint16_t norm[maxScanPorts]{};
+    assert(normalizePorts(rawPorts, 8, norm) == 5);
+    assert(norm[0] == 22 && norm[1] == 80 && norm[2] == 443 && norm[3] == 8080 && norm[4] == 9100);
+    assert(std::strcmp(portService(22), "ssh") == 0);
+    assert(std::strcmp(portService(631), "ipp") == 0);
+    assert(std::strcmp(portService(9100), "jetdirect") == 0);
+    assert(std::strcmp(portService(65000), "tcp") == 0);
+
+    // Estados de varredura desativada, inválida e interrompida
+    Screen screen;
+    ScanConfig offCfg{};
+    offCfg.enabled = false;
+    Observation disabledObs(wifi);
+    disabledObs.finish(End::complete, windowMs);
+    assert(!disabledObs.beginScan(base + 200, 0xffffff00u, base + 254, offCfg));
+    assert(scanSummary(screen, disabledObs.report()) && screen.has("inativa"));
+    save("scan_disabled.json", disabledObs.report());
+
+    Observation badNetObs(wifi);
+    badNetObs.finish(End::complete, windowMs);
+    assert(!badNetObs.beginScan(0, 0, 0, defaults::scan));
+    assert(scanSummary(screen, badNetObs.report()) && screen.has("Sub-rede inválida"));
+    save("scan_invalid.json", badNetObs.report());
+
+    Observation partScan(wifi);
+    partScan.finish(End::complete, windowMs);
+    assert(partScan.beginScan(0x0a140532u, 0xffff0000u, 0x0a140001u, defaults::scan));
+    partScan.countIpProbe(40);
+    assert(partScan.recordHost(0x0a140001u, viaIcmp, 4));
+    assert(partScan.recordOpenPort(0x0a140001u, 443));
+    partScan.finishScan(ScanState::complete, 1800); // ipsProbed < targetCount => interrupted
+    assert(partScan.report().scan.state == ScanState::interrupted);
+    assert(scanSummary(screen, partScan.report()) && screen.has("incompleta"));
+    assert(scanHostsSummary(screen, partScan.report()) && screen.has("10.20.0.1:443"));
+    save("scan_interrupted.json", partScan.report());
+}
+
 void checksLink() {
     Screen screen;
     Observation quiet(wifi);
@@ -290,6 +404,7 @@ int main() {
     parser();
     button();
     checksLink();
+    checksScan();
     Packet a, both, b;
     a.ptr("_ipp");
     both.ptr("_IPP"); both.ptr("_airplay");
@@ -303,21 +418,30 @@ int main() {
     assert(!sample.receive(b.from(2),windowMs));
     sample.finish(End::complete,windowMs);
     assert(!sample.receive(a.from(1),45000));
+    sampleScan(sample);
     const auto &r = sample.report();
     assert(r.total == 3 && r.count == 2 && r.origins[0].messages == 2 && r.origins[1].messages == 1);
     assert(r.origins[0].bytes == a.b.size()+both.b.size() && r.origins[1].bytes == b.b.size());
+    assert(r.scan.hostCount == 4 && r.scan.openPortTotal == 6);
     save("aab.json",r);
 
     Screen screen;
-    // A janela seguinte não herda anúncios de uma autorização expirada.
+    assert(scanIpProgress(screen, r.scan) && screen.has("253 / 253 IPs") && screen.has("Hosts ativos 4"));
+    assert(scanPortProgress(screen, r.scan, 0) && screen.has("Portas 192.0.2.1"));
+    assert(scanSummary(screen, r) && screen.has("Varredura concluída") && screen.has("Portas abertas 6"));
+    assert(scanHostsSummary(screen, r) && screen.has("192.0.2.1:80,631,9100") && screen.has("192.0.2.10:22"));
+    for (const auto &line : screen.lines) assert(line.size() <= 23);
+
+    // A janela seguinte não herda anúncios nem hosts varridos de uma autorização expirada.
     assert(summary(screen, r) && screen.has("Janela concluída") && screen.has("Origens 2"));
     Consent timeout;
     assert(timeout.poll(30000, Key::released, true) == Decision::expired);
     Observation next(wifi);
     next.finish(End::complete, windowMs);
-    assert(next.report().count == 0 && next.report().total == 0);
+    assert(next.report().count == 0 && next.report().total == 0 && next.report().scan.hostCount == 0);
     assert(summary(screen, next.report()) && screen.has("Sem anúncios em 60 s"));
     save("after_timeout.json", next.report());
+
     Observation full(wifi);
     sampleLink(full);
     for (unsigned i=1; i<=64; ++i) assert(full.receive(both.from(i), i));
@@ -330,9 +454,32 @@ int main() {
     assert(progress(screen,full.report(),30) && screen.has("[#########.........]") && screen.has("64+"));
     full.finish(End::complete,60030);
     assert(summary(screen,full.report()) && screen.has("parcial"));
+
+    // Capacidade máxima da varredura: 64 hosts ativos (todos com 20 portas abertas!) + 2 excedentes.
+    assert(full.beginScan(0xac1f80fe, 0xffffff00u, 0xac1f8001, defaults::scan)); // 172.31.128.254/24
+    full.countIpProbe(253);
+    for (unsigned i = 64; i >= 1; --i) {
+        const uint32_t hip = 0xac1f8000u + i;
+        assert(full.recordHost(hip, viaIcmp | viaArp, int(i % 15)));
+        for (uint8_t p = 0; p < defaults::scan.portCount; ++p)
+            assert(full.recordOpenPort(hip, defaults::scan.ports[p]));
+    }
+    assert(!full.recordHost(0xac1f8000u + 100, viaArp));
+    assert(!full.recordHost(0xac1f8000u + 101, viaIcmp, 8));
+    assert(full.report().scan.hostCount == 64 && full.report().scan.extraHosts == 2);
+    assert(full.report().scan.openPortTotal == 64 * 20);
+    full.countTcpProbe(64 * 20);
+    full.finishScan(ScanState::complete, 12450);
+    assert(scanSummary(screen, full.report()) && screen.has("Ativos 64+"));
+    assert(scanHostsSummary(screen, full.report()) && screen.has("+61+ hosts no JSON"));
+    for (const auto &line : screen.lines) assert(line.size() <= 23);
+
     Report inconsistent = full.report();
     ++inconsistent.total;
     assert(!fits(inconsistent));
+    Report badPorts = full.report();
+    ++badPorts.scan.openPortTotal;
+    assert(!fits(badPorts));
     Fake refused;
     assert(smtp(refused, example, inconsistent) == Delivery::failed && refused.out.empty());
     save("full.json",full.report());
