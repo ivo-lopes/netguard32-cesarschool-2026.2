@@ -95,17 +95,25 @@ A confirmação presencial pelo Boot autorizou uma submissão. O firmware só mo
 
 A janela anterior com atividade e esta janela silenciosa pertencem a inicializações diferentes. O pedido da primeira expirou e as observações daquele ciclo foram descartadas. Nenhum dado foi transferido de um ciclo para o outro.
 
-## Versão com diagnóstico do gateway
+## Versão com diagnóstico do gateway e varredura de IPs e portas
 
-Esta etapa foi verificada por compilação para ESP32 e simulações no computador. A placa continua com a versão do ensaio SMTP anterior. Os valores do [exemplo fictício](netguard32.json) servem para repetir os testes locais.
+A compilação atual acrescenta `src/scanner.cpp`, consulta ARP no lwIP (`src/station.cpp`), expansão da pilha da tarefa principal (`20.480` bytes), `CONFIG_LWIP_MAX_SOCKETS=16`, `CONFIG_LWIP_MAX_ACTIVE_TCP=32`, `CONFIG_LWIP_SO_LINGER=y` e aumento do limite do anexo JSON para 64 KiB. O PlatformIO informou `45.904` bytes de RAM estática e `788.679` bytes usados na partição de aplicativo (`787.415` bytes na compilação pública sem `config.local.hpp`).
 
-Para completar a validação em bancada depois da atualização autorizada, siga esta sequência.
+Em 13/12/2026, a unidade AM-032 conectada em `COM5` recebeu autorização para gravação dos três blocos gerados (`18.128` bytes do carregador em `0x1000`, `3.072` bytes da tabela de partições em `0x8000` e `789.088` bytes do aplicativo em `0x10000` até `0x0D0FFF`) via relé TCP-serial em `115200` bps com verificação por hash (`verify`) aprovada.
 
-1. Confira o backup original, o mapa de partições e o tamanho do aplicativo gerado. Registre os setores efetivamente alterados para a restauração posterior. Uma nova compilação pode alcançar setores além da versão anterior.
-2. Observe o RSSI e a razão de respostas durante o minuto. Registre apenas números agregados, sem fotografar a identificação da rede. Confira se o gateway ficou disponível, sem resposta ou com medição parcial.
-3. Compare a tela de anúncios com a de diagnóstico. Uma resposta ICMP por si só deve deixar inalterada a contagem de origens mDNS.
-4. Se decidir enviar, confirme pessoalmente pelo Boot. Compare as contagens no arquivo recebido com as telas. Verifique se o número de resultados de ICMP corresponde às tentativas concluídas e se as mensagens mDNS fecham com a soma de registros mais as mensagens sem espaço.
-5. Caso cancele ou expire o prazo, confira o estado final e a ausência de nova tentativa. Só um reinício abre outra coleta.
+No ensaio ao vivo na bancada após reset pela linha RTS, a placa registrou a seguinte sequência na serial:
+
+1. Associação Wi-Fi com IPv4 estabelecida (`Wi-Fi conectado`).
+2. Janela passiva de 60 s concluída (`Sem anúncios em 60 s`) junto com a amostragem de RSSI e o teste ICMP Echo ao gateway.
+3. Varredura ativa de `253/253` IPs da sub-rede `/24` local em `15,145 s`, identificando `11` hosts ativos (incluindo hosts descobertos apenas via ARP, além de combinações `[icmp,arp]` e `[icmp,arp,tcp]`) e `10` portas TCP abertas (`22/ssh`, `53/dns`, `80/http`, `443/https`, `554/rtsp`, `8443/https-alt`).
+4. Exibição dos resumos no display OLED, confirmação presencial pelo botão Boot e envio do anexo JSON completo concluído com `Aceito pelo SMTP` (ciclo total encerrado em `117,93 s`).
+
+Para repetir a validação em bancada em outra rede autorizada:
+
+1. Confira o backup original, o mapa de partições e o tamanho do aplicativo gerado (`0x010000..0x0D0FFF`). Registre os setores efetivamente alterados para a restauração posterior.
+2. Observe o RSSI, a razão de respostas do gateway e o progresso de IPs/portas no OLED e na serial sem publicar SSID, credenciais ou IPs da rede privada.
+3. Se decidir enviar, confirme pessoalmente pelo Boot e confira no `netguard32.json` recebido os blocos `diagnostico`, `dispositivos` e `varredura` (e a coerência entre `hosts_ativos`, `total_portas_abertas` e a lista `hosts`).
+4. Caso cancele ou expire o prazo, confira o estado final e a ausência de nova tentativa. Só um reinício abre outra coleta.
 
 ## Conexão para manutenção autorizada
 

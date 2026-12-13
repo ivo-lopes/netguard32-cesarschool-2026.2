@@ -1,25 +1,20 @@
-# Demonstração do NetGuard32 · 1 min 50 s
+# Demonstração do NetGuard32 · 2 min 10 s
 
-**Preparação.** Use uma rede autorizada e a AM-032 por USB. Confira qual versão está na placa. A tela do gateway pertence à atualização descrita no [guia de bancada](conexoes.md). Se ainda estiver com a versão anterior, apresente esse diagnóstico somente no exemplo simulado, com a legenda correspondente.
-
-Enquadre o display e o Boot. Oculte SSID, endereços, códigos da placa e destinatário também nos quadros de transição. Confira o destinatário pessoalmente antes de autorizar. Não filme o arquivo de configuração, o terminal, a caixa de entrada ou os cabeçalhos do e-mail.
+**Preparação.** Use uma rede autorizada e a AM-032 por USB com a versão atual gravada (`COM5` / `0x010000..0x0D0FFF`). Enquadre o display e o botão `Boot`. Oculte SSID, senhas, endereços privados da rede e destinatário nos trechos públicos do vídeo. Confira o destinatário pessoalmente antes de autorizar.
 
 | Tempo | Imagem | Fala sugerida |
 |---|---|---|
-| 0–10 s | Título, cabo micro-USB e associação. Corte a espera inicial, se necessário. | “Sou Ivo Lopes da Silva Neto, da CESAR School. O NetGuard32 mede minha conexão Wi-Fi e mostra quais serviços chegam espontaneamente ao ESP32.” |
-| 10–19 s | Mostre a proteção e o RSSI com os dados privados cobertos. | “O sinal pertence à conexão da placa com o ponto de acesso.” |
-| 19–39 s | Comece a filmar a janela de 60 s sem cortes. Deixe tempo e barra legíveis. | “A barra acompanha o minuto de coleta. A placa lê o sinal a cada segundo e mede o tempo de ida e volta até o gateway a cada dois segundos.” |
-| 39–59 s | Mostre a contagem. Se já houver um serviço próprio de impressão ou mídia com mDNS habilitado, ligue-o durante a janela. | “A primeira mensagem de uma origem cria um registro. Uma busca linear compara até 64 posições. Quando a origem se repete, atualizamos os contadores e as funções declaradas.” |
-| 59–79 s | Mantenha a tela visível até o fim do minuto. Faça pausas na fala. | “Uma mensagem com várias funções conta uma vez. O gateway responder ao teste não aumenta o total de origens de anúncios.” |
-| 79–84 s | Filme o primeiro resumo. | “Esta contagem representa origens observadas neste minuto. Pode haver outros equipamentos silenciosos.” |
-| 84–89 s | Mostre o segundo resumo, se disponível. | “Aqui vemos as respostas do gateway, o tempo médio de ida e volta e a faixa do sinal.” |
-| 89–97 s | Com o endereço coberto no vídeo, mostre o gesto realmente escolhido. | “Um toque em Boot cancela. Segurar por dois segundos autoriza uma única tentativa. Sem resposta por 30 segundos, o pedido expira.” |
-| 97–110 s | Corte a espera de transmissão. Mostre o estado final e o trecho de JSON correspondente. | “Cada registro pertence só a esta coleta. Para começar outra, é preciso reiniciar a placa.” |
+| 0–10 s | Título, cabo micro-USB e associação Wi-Fi. Corte a espera inicial, se necessário. | “Sou Ivo Lopes da Silva Neto, da CESAR School. O NetGuard32 combina escuta passiva mDNS, diagnóstico do gateway e varredura ativa de IPs e portas TCP direto no ESP32.” |
+| 10–18 s | Mostre a proteção e o RSSI com dados sensíveis cobertos. | “Primeiro a placa verifica a proteção da rede, o sinal e o endereço IPv4 recebido.” |
+| 18–38 s | Comece a janela passiva de 60 s no OLED. Deixe tempo e barra legíveis. | “Durante 60 segundos, o ESP32 lê o RSSI a cada segundo, mede o RTT ICMP até o gateway a cada dois segundos e escuta anúncios mDNS sem emitir perguntas.” |
+| 38–55 s | Mostre a transição para `Varrendo sub-rede` e `Portas ...` no OLED. | “Ao fim do minuto, ele planeja até 254 IPs da sub-rede local e sonda em lotes de 6 alvos via ICMP Echo e tabela ARP do lwIP. Em seguida, testa 20 portas TCP comuns com sockets não bloqueantes.” |
+| 55–75 s | Mostre os quatro resumos de 5 s no OLED (mDNS, gateway, varredura e lista de IPs/portas) e a saída serial (com IPs cobertos se necessário). | “Os hosts ativos e portas abertas ficam em vetores fixos ordenados com busca binária, sem alocação dinâmica. Hosts silenciosos no mDNS e no ping ainda aparecem pelo ARP e pelas portas TCP abertas.” |
+| 75–90 s | Com o endereço coberto no vídeo, mostre o gesto no botão Boot. | “Um toque cancela. Segurar por dois segundos autoriza uma única tentativa de envio SMTP; sem resposta em 30 segundos, o pedido expira.” |
+| 90–130 s | Corte a espera TLS/SMTP, mostre `Aceito pelo SMTP` e o JSON recebido (ou o [exemplo fictício](netguard32.json) com legenda). | “No JSON `netguard32.json` ficam registrados o diagnóstico do enlace, os dispositivos mDNS e a seção `varredura` com IPs, descoberta, RTT, portas abertas e serviços. Para nova coleta, basta reiniciar.” |
 
 ## Escolha o desfecho observado
 
-- **Sem anúncios.** Filme “Sem anúncios em 60 s”. Se o anexo chegou, mostre a lista vazia e os dados disponíveis em `diagnostico`. Uma janela silenciosa não demonstra que a rede estava vazia.
-- **Com origens.** Leia o número exibido. Em “64+”, explique que as 64 posições foram ocupadas e as mensagens das demais origens só entraram no contador sem registro.
-- **Aceite e chegada confirmados.** Filme “Aceito pelo SMTP”. Abra somente o anexo da coleta de demonstração. Destaque o resumo e, quando existirem, os IDs, categorias, bytes e tempos de um ou dois registros. A média é nula para uma única mensagem.
-- **Cancelamento, bloqueio ou entrega pendente.** Mostre o estado real. Use [o arquivo de teste](netguard32.json) com a legenda “Exemplo fictício A, A, B”. Mostre D001 com duas mensagens e D002 com uma. Mantenha a legenda enquanto o exemplo estiver na tela.
-- **Coleta incompleta.** Identifique a interrupção. Um receptor que falhou não produz um zero válido. Sem display ou botão funcional, documente a pendência e encerre a demonstração.
+- **Sem anúncios mDNS, com hosts na varredura.** Destaque como “Sem anúncios em 60 s” convive com dezenas de hosts ativos descobertos por ARP/ICMP e portas TCP abertas na seção `varredura`.
+- **Com origens mDNS e hosts.** Mostre a correlação entre `dispositivos` (escuta passiva) e `varredura.hosts` (sondagem ativa com portas e serviços).
+- **Aceite e chegada confirmados.** Filme “Aceito pelo SMTP” e abra somente o anexo da coleta de demonstração (ou use [o arquivo de teste](netguard32.json) com a legenda “Exemplo fictício A, A, B + varredura /24”).
+- **Cancelamento ou expiração.** Mostre o estado real no OLED e o resumo impresso anteriormente na serial.
