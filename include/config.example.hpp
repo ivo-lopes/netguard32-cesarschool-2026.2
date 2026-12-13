@@ -13,4 +13,6 @@ constexpr ng::Mail mail{
     "",          // CA raiz em PEM. Use uma string C++ bruta multilinha.
     ""           // Servidor de hora autorizado
 };
+// Parâmetros da varredura ativa de IPs (até /24 = 254 hosts) e portas TCP.
+constexpr ng::ScanConfig scan{};
 } // namespace config

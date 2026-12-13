@@ -1,11 +1,14 @@
 #include "platform.hpp"
 #include "esp_event.h"
 #include "esp_netif.h"
+#include "esp_netif_net_stack.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lwip/etharp.h"
 #include "lwip/sockets.h"
+#include "lwip/tcpip.h"
 #include "ping/ping_sock.h"
 #include <atomic>
 #include <cerrno>
@@ -165,6 +168,33 @@ uint32_t nowMs() { return uint32_t(esp_timer_get_time() / 1000); }
 void pauseMs(unsigned ms) { vTaskDelay(pdMS_TO_TICKS(ms) + (pdMS_TO_TICKS(ms) == 0)); }
 void stopStation() { esp_wifi_stop(); }
 bool online() { return link == -1; }
+
+bool localNetwork(LocalNet &out) {
+    out = {};
+    if (!online() || !ip.ip.addr) return false;
+    out.self = ntohl(ip.ip.addr);
+    out.mask = ntohl(ip.netmask.addr);
+    out.gateway = ntohl(ip.gw.addr);
+    return true;
+}
+
+bool arpResolved(uint32_t hostOrderIp) {
+    if (!station || !online() || !hostOrderIp) return false;
+    auto *netif = static_cast<struct netif *>(esp_netif_get_netif_impl(station));
+    if (!netif) return false;
+    struct Query {
+        struct netif *netif;
+        ip4_addr_t target;
+        bool found;
+    } query{netif, {htonl(hostOrderIp)}, false};
+    const err_t err = tcpip_callback_wait([](void *arg) {
+        auto *q = static_cast<Query *>(arg);
+        eth_addr *eth = nullptr;
+        const ip4_addr_t *ret = nullptr;
+        q->found = etharp_find_addr(q->netif, &q->target, &eth, &ret) >= 0;
+    }, &query);
+    return err == ERR_OK && query.found;
+}
 
 const char *connectStation(const char *ssid, const char *password, Wifi &wifi) {
     wifi_config_t cfg{};

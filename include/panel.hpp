@@ -13,6 +13,10 @@ struct Panel {
 };
 Panel &board();
 bool progress(Panel &screen, const Report &r, unsigned seconds);
+bool scanIpProgress(Panel &screen, const ScanReport &s);
+bool scanPortProgress(Panel &screen, const ScanReport &s, size_t hostIndex);
 bool summary(Panel &screen, const Report &r);
 bool linkSummary(Panel &screen, const Report &r);
+bool scanSummary(Panel &screen, const Report &r);
+bool scanHostsSummary(Panel &screen, const Report &r);
 } // namespace ng

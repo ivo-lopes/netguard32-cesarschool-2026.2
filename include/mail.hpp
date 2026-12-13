@@ -8,7 +8,7 @@ struct Sink {
     bool format(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 };
 
-constexpr size_t jsonLimit = 32768;
+constexpr size_t jsonLimit = 65536;
 bool json(const Report &report, Sink &out);
 bool fits(const Report &report, size_t limit = jsonLimit);
 

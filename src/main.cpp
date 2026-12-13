@@ -6,6 +6,10 @@
 #endif
 #include <cstdio>
 
+namespace config {
+using namespace ng::defaults;
+}
+
 namespace ng {
 namespace {
 const char *cycle(Panel &panel) {
@@ -22,14 +26,26 @@ const char *cycle(Panel &panel) {
     Observation session(wifi);
     observe(session, panel, display);
     const Report &report = session.report();
-    display = display && summary(panel, report);
-    if (!config::mail.ready()) std::puts("Configuração SMTP pendente");
     if (report.end != End::complete) std::puts("Coleta incompleta");
     else if (!report.total) std::puts("Sem anúncios em 60 s");
     else std::puts("Janela concluída");
+
+    scanNetwork(session, config::scan, panel, display);
+    printScanSummary(report);
+    if (!config::mail.ready()) std::puts("Configuração SMTP pendente");
+
+    display = display && summary(panel, report);
     if (display) pauseMs(5000);
     if (report.available() && display) {
         display = linkSummary(panel, report);
+        if (display) pauseMs(5000);
+    }
+    if (display) {
+        display = scanSummary(panel, report);
+        if (display) pauseMs(5000);
+    }
+    if (report.scan.attempted() && report.scan.hostCount && display) {
+        display = scanHostsSummary(panel, report);
         if (display) pauseMs(5000);
     }
     return offer(panel, display, report, config::mail);
