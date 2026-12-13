@@ -1,0 +1,118 @@
+{
+  "projeto": "NetGuard32",
+  "duracao_s": 60.0,
+  "wifi": {
+    "protecao": "WPA2",
+    "canal": 6,
+    "rssi_dbm": -57,
+    "modo_fisico": "802.11n HT20",
+    "tempo_ate_ipv4_ms": 2150
+  },
+  "diagnostico": {
+    "sinal": {
+      "amostras": 60,
+      "rssi_dbm": {
+        "min": -59,
+        "media": -57,
+        "max": -55
+      },
+      "amplitude_db": 4,
+      "serie_por_segundo_dbm": [
+        -59, -58, -57, -56, -55, -59, -58, -57, -56, -55,
+        -59, -58, -57, -56, -55, -59, -58, -57, -56, -55,
+        -59, -58, -57, -56, -55, -59, -58, -57, -56, -55,
+        -59, -58, -57, -56, -55, -59, -58, -57, -56, -55,
+        -59, -58, -57, -56, -55, -59, -58, -57, -56, -55,
+        -59, -58, -57, -56, -55, -59, -58, -57, -56, -55
+      ]
+    },
+    "gateway": {
+      "metodo": "ICMP Echo",
+      "estado": "concluido",
+      "periodo_ms": 2000,
+      "timeout_ms": 700,
+      "tentativas_concluidas": 30,
+      "respostas": 28,
+      "sem_resposta": 2,
+      "maior_sequencia_sem_resposta": 2,
+      "perda_pct": 6.7,
+      "rtt_ms": {
+        "min": 2,
+        "media": 4,
+        "max": 6
+      },
+      "variacao_media_absoluta_ms": 2,
+      "resultados": [
+        {"seq": 1, "rtt_ms": 2},
+        {"seq": 2, "rtt_ms": 4},
+        {"seq": 3, "rtt_ms": 6},
+        {"seq": 4, "rtt_ms": 4},
+        {"seq": 5, "rtt_ms": 4},
+        {"seq": 6, "rtt_ms": 2},
+        {"seq": 7, "rtt_ms": 4},
+        {"seq": 8, "rtt_ms": 6},
+        {"seq": 9, "rtt_ms": null},
+        {"seq": 10, "rtt_ms": null},
+        {"seq": 11, "rtt_ms": 2},
+        {"seq": 12, "rtt_ms": 4},
+        {"seq": 13, "rtt_ms": 6},
+        {"seq": 14, "rtt_ms": 4},
+        {"seq": 15, "rtt_ms": 4},
+        {"seq": 16, "rtt_ms": 2},
+        {"seq": 17, "rtt_ms": 4},
+        {"seq": 18, "rtt_ms": 6},
+        {"seq": 19, "rtt_ms": 4},
+        {"seq": 20, "rtt_ms": 4},
+        {"seq": 21, "rtt_ms": 2},
+        {"seq": 22, "rtt_ms": 4},
+        {"seq": 23, "rtt_ms": 6},
+        {"seq": 24, "rtt_ms": 4},
+        {"seq": 25, "rtt_ms": 4},
+        {"seq": 26, "rtt_ms": 2},
+        {"seq": 27, "rtt_ms": 4},
+        {"seq": 28, "rtt_ms": 6},
+        {"seq": 29, "rtt_ms": 4},
+        {"seq": 30, "rtt_ms": 4}
+      ]
+    }
+  },
+  "observacao": {
+    "fonte": "mDNS/DNS-SD",
+    "mensagens_validas": 3,
+    "origens_registradas": 2,
+    "mensagens_sem_registro": 0,
+    "limite_excedido": false,
+    "janela_concluida": true
+  },
+  "dispositivos": [
+    {
+      "id": "D001",
+      "fonte": "mDNS/DNS-SD",
+      "categorias_anunciadas": [
+        "impressao",
+        "midia"
+      ],
+      "mensagens_validas": 2,
+      "bytes_mdns": 133,
+      "primeira_observacao_ms": 2000,
+      "ultima_observacao_ms": 42000,
+      "intervalo_observado_ms": 40000,
+      "tempo_desde_ultima_ms": 18000,
+      "intervalo_medio_ms": 40000
+    },
+    {
+      "id": "D002",
+      "fonte": "mDNS/DNS-SD",
+      "categorias_anunciadas": [],
+      "mensagens_validas": 1,
+      "bytes_mdns": 48,
+      "primeira_observacao_ms": 42500,
+      "ultima_observacao_ms": 42500,
+      "intervalo_observado_ms": 0,
+      "tempo_desde_ultima_ms": 17500,
+      "intervalo_medio_ms": null
+    }
+  ],
+  "avisos": [],
+  "cobertura": "A lista inclui somente origens de anúncios mDNS/DNS-SD. O teste do gateway mede respostas ICMP da conexão local. Total de clientes desconhecido. Uma origem pode representar vários equipamentos. Categorias e tempos descrevem anúncios, sem indicar presença atual."
+}
