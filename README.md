@@ -1,0 +1,1 @@
+# netguard32-cesarschool-2026.2
